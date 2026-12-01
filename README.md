@@ -10,7 +10,7 @@ ostatniego wolnego pola.
 
 ## Uruchomienie i sprawdzanie
 
-Wymagany jest .NET 8 SDK.
+Wymagany jest .NET 10 SDK (LTS).
 
 ```bash
 dotnet run
@@ -19,7 +19,8 @@ dotnet build Snake.csproj -c Release
 ```
 
 Okno można zmieniać rozmiarem; `Viewbox` skaluje planszę i HUD z zachowaniem
-proporcji. Test GUI sprawdza też okno 400×450. Wyniki są zapisywane atomowo.
+proporcji. Test GUI sprawdza rozstaw linii siatki w oknach 660×738, 400×450
+i 800×450. Wyniki są zapisywane atomowo.
 
 ## Sterowanie
 
@@ -49,18 +50,28 @@ zakończenie gry, zapisany rekord po ponownym uruchomieniu oraz mniejsze okno.
 | [best-score-after-restart.png](docs/screenshots/best-score-after-restart.png) | Rekord odczytany w nowym procesie |
 | [small-window.png](docs/screenshots/small-window.png) | Widok w oknie 400×450 |
 
-`scripts/smoke_gui.py` uruchamia prawdziwe okno i sprawdza wybór poziomu,
-pauzę, wznowienie, restart oraz skalowanie. `scripts/scored_gui.py` prowadzi
-węża do jedzenia, obserwuje wynik na planszy i sprawdza jego zapis po nowym
-uruchomieniu.
+`scripts/smoke_gui.py` sprawdza wybór poziomu, położenie węża podczas pauzy,
+wznowienie, restart i skalowanie okna. `scripts/scored_gui.py` prowadzi węża
+do jedzenia i porównuje punkty na ekranie końcowym z plikiem wyników oraz
+rekordem widocznym po ponownym uruchomieniu.
+
+Oba scenariusze można uruchomić po buildzie Release na Linuksie z Pythonem,
+Pillow 12.1 lub nowszym, Xvfb, xauth, xdotool i Tesseract. Każdy przebieg używa
+własnego katalogu z wynikami gry.
+
+```bash
+demo_dir=$(mktemp -d)
+xvfb-run -a python scripts/smoke_gui.py --output "$demo_dir/smoke"
+xvfb-run -a python scripts/scored_gui.py --output "$demo_dir/scored"
+```
 
 ## Zakres walidacji
 
-Na Linuksie: 34 testy xUnit PASS, Release build bez ostrzeżeń, GUI smoke PASS
-w X11/Xvfb oraz demo punktacji PASS. Demo uzyskało 10 punktów, a ponownie
-uruchomiona gra pokazała zapisany rekord. To potwierdza tę ścieżkę na Linuksie;
-Windows i macOS nie były uruchamiane w tej walidacji. Dźwięk jest
-zaimplementowany tylko dla Windows i nie został tu sprawdzony.
+Na Linuksie z SDK .NET 10.0.404 przeszły 44 testy xUnit oraz oba scenariusze
+GUI w X11/Xvfb. W niezależnych rundach gra zapisała i ponownie wyświetliła
+wyniki 5, 10 i 30 punktów. Rundy ukończono bez urządzenia audio.
+Odtwarzanie dźwięku jest zaimplementowane tylko dla Windows. Zakres tego
+przebiegu obejmuje Linuksa.
 
 ## Struktura
 
