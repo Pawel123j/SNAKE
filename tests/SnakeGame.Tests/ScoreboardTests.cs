@@ -108,6 +108,29 @@ namespace ElegantSnake.Tests
             Assert.Equal(new[] { 110, 70 }, board.Scores);
         }
 
+        [Theory]
+        [InlineData("bad\n0\n-3", new int[] { 5 })]
+        [InlineData("bad\n0\n-3\n110", new int[] { 110, 5 })]
+        public void Add_AfterLoadingDamagedScores_PersistsOnlyValidEntries(string contents, int[] expected)
+        {
+            Directory.CreateDirectory(workDir);
+            string scorePath = Path.Combine(workDir, "scores.txt");
+            string orphanPath = Path.Combine(workDir, ".scores-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tmp");
+            const string orphanContents = "9999\nbad";
+            File.WriteAllText(scorePath, contents);
+            File.WriteAllText(orphanPath, orphanContents);
+
+            var board = NewBoard();
+            board.Load();
+            Assert.True(board.Add(5));
+
+            var reopened = NewBoard();
+            reopened.Load();
+            Assert.Equal(expected, reopened.Scores);
+            Assert.Equal(Array.ConvertAll(expected, value => value.ToString()), File.ReadAllLines(scorePath));
+            Assert.Equal(orphanContents, File.ReadAllText(orphanPath));
+        }
+
         [Fact]
         public void ScoredGame_SurvivesANewScoreboardInstance()
         {

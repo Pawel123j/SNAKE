@@ -250,20 +250,23 @@ namespace ElegantSnake.Tests
             Assert.Equal(Direction.Down, game.CurrentDirection);
         }
 
-        [Fact]
-        public void SetDirection_ReverseIsIgnored_InEveryOrientation()
+        [Theory]
+        [InlineData(Direction.Down, Direction.Up, 8, 10)]
+        [InlineData(Direction.Right, Direction.Right, 9, 11)]
+        public void SetDirection_AfterMovingUp_AcceptsOnlyLegalTurns(
+            Direction requested, Direction expected, int column, int row)
         {
             var game = NewGame();
             ParkFood(game);
 
             game.SetDirection(Direction.Up);
-            game.Step();
-            Assert.Equal(Direction.Up, game.CurrentDirection);
+            Assert.Equal(StepResult.Moved, game.Step());
+            Assert.Equal(new PixelPoint(8, 11), game.Snake[0]);
 
-            game.SetDirection(Direction.Down);   // zawrócenie o 180°
-            game.Step();
-
-            Assert.Equal(Direction.Up, game.CurrentDirection);
+            game.SetDirection(requested);
+            Assert.Equal(StepResult.Moved, game.Step());
+            Assert.Equal(expected, game.CurrentDirection);
+            Assert.Equal(new PixelPoint(column, row), game.Snake[0]);
         }
     }
 }

@@ -8,12 +8,12 @@ parser.add_argument('--output', type=Path, required=True)
 root=parser.parse_args().output.resolve();root.mkdir(parents=True, exist_ok=False)
 repo=Path(__file__).resolve().parents[1]
 assert os.environ.get('DISPLAY'), 'Use an isolated X11/Xvfb DISPLAY'
-env=os.environ | {'XDG_CONFIG_HOME':str(root/'config')}
+env=os.environ | {'XDG_CONFIG_HOME':str(root/'config'), 'XDG_CACHE_HOME':str(root/'cache')}
 x='xdotool'
 assert subprocess.run([x,'search','--name','^Elegant Snake$'],env=env,capture_output=True).returncode != 0
 log=(root/'app.log').open('w')
 def launch():
- p=subprocess.Popen(['dotnet',str(repo/'bin/Release/net8.0/Snake.dll')],env=env,cwd=repo,stdout=log,stderr=log)
+ p=subprocess.Popen(['dotnet',str(repo/'bin/Release/net10.0/Snake.dll')],env=env,cwd=repo,stdout=log,stderr=log)
  for _ in range(50):
   q=subprocess.run([x,'search','--name','^Elegant Snake$'],env=env,capture_output=True,text=True)
   if q.returncode==0:
@@ -27,6 +27,26 @@ def launch():
 p,w,box=launch()
 def key(k):subprocess.run([x,'key','--window',w,k],env=env,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
 def shot():return ImageGrab.grab(bbox=box,xdisplay=env['DISPLAY']).convert('RGB')
+def wait_for_hud(label, expected):
+    deadline = time.monotonic() + 8
+    left = {'Best': 220, 'Score': 146}[label]
+    crop_path = root / f'{label.lower()}-crop.png'
+    observed = ''
+    while time.monotonic() < deadline:
+        assert p.poll() is None, f'Game exited before rendering {label}'
+        frame = shot()
+        crop = frame.crop((left, 12, left + 75, 60))
+        if crop.getbbox():
+            crop.resize((450, 288)).save(crop_path)
+            observed = subprocess.check_output(
+                ['tesseract', str(crop_path), 'stdout', '--psm', '6'],
+                stderr=subprocess.DEVNULL, text=True, timeout=3,
+            ).strip()
+            if observed.split() == [label, str(expected)]:
+                return frame, observed
+        time.sleep(.1)
+    raise AssertionError(f'Expected {label} {expected}, last OCR read {observed!r}')
+
 def board(im):
  head=None;food=None;occupied=set()
  for y in range(26):
@@ -51,7 +71,8 @@ def route(head,food,blocked,heading):
    seen.add(n);queue.append((n,path+[(dx,dy,k)]))
  raise RuntimeError('No safe path to food')
 try:
- time.sleep(.5);key('2');key('Return');time.sleep(.15)
+ wait_for_hud('Best', 0)
+ key('2');key('Return');time.sleep(.15)
  shot().save(root/'initial.png');print('Initial board:',board(shot()),flush=True)
  original=None;previous=None;heading=(1,0);commanded=None;steps=0;eaten=False
  deadline=time.monotonic()+14
@@ -69,18 +90,23 @@ try:
   previous=head;time.sleep(.015)
  assert eaten,'Did not observe a real food collection'
  # Continue straight into a wall in Normal mode so the UI persists the earned score.
- time.sleep(3)
- shot().save(root/'game-over.png')
  scorefile=root/'config/ElegantSnake/scores.txt'
+ deadline = time.monotonic() + 8
+ while not scorefile.exists() and time.monotonic() < deadline:
+     assert p.poll() is None, 'Game exited before saving the score'
+     time.sleep(.05)
+ assert scorefile.exists(), 'Round ended without a saved score'
  values=[int(v) for v in scorefile.read_text().splitlines()]
- assert values and values[0]>0, values
+ assert len(values) == 1 and values[0] > 0, values
+ # Best updates at game over. Then check the separate Score field on that screen.
+ wait_for_hud('Best', values[0])
+ final_frame, score_ocr = wait_for_hud('Score', values[0])
+ final_frame.save(root/'game-over.png')
  p.terminate();p.wait(timeout=10)
- p,w,box=launch();time.sleep(.3)
- im=shot();im.save(root/'reopened.png')
- im.crop((220,12,295,60)).resize((450,288)).save(root/'best-crop.png')
- ocr=subprocess.check_output(['tesseract',str(root/'best-crop.png'),'stdout','--psm','6'],stderr=subprocess.DEVNULL,text=True)
- assert str(values[0]) in ocr,repr(ocr)
- result={'earned_score':values[0],'steps_observed':steps,'persisted_after_real_game_over':True,'reopened_best_ocr':ocr.strip(),'platform':'Linux X11; no Windows/audio claim'}
+ p,w,box=launch()
+ im,ocr=wait_for_hud('Best', values[0])
+ im.save(root/'reopened.png')
+ result={'earned_score':values[0],'game_over_score_ocr':score_ocr,'steps_observed':steps,'persisted_after_real_game_over':True,'reopened_best_ocr':ocr.strip(),'platform':'Linux X11; no Windows/audio claim'}
  (root/'result.json').write_text(json.dumps(result,indent=2));print(json.dumps(result))
 finally:
  if p.poll() is None:p.terminate();p.wait(timeout=10)

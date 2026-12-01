@@ -72,29 +72,35 @@ namespace ElegantSnake.Tests
             Assert.Equal(FoodType.Bonus, game.LastEaten);
         }
 
-        [Fact]
-        public void Step_HittingWall_Dies_WhenNoWrap()
+        [Theory]
+        [InlineData(Difficulty.Easy, StepResult.Moved, 0)]
+        [InlineData(Difficulty.Normal, StepResult.Died, 25)]
+        [InlineData(Difficulty.Hard, StepResult.Died, 25)]
+        public void Step_CrossingRightEdge_UsesSelectedDifficulty(
+            Difficulty difficulty, StepResult expectedResult, int expectedColumn)
         {
-            var game = NewGame(Difficulty.Normal);
+            var game = NewGame(difficulty);
             game.PlaceFood(new PixelPoint(0, 0), FoodType.Normal);
 
-            StepResult result = StepResult.Moved;
-            for (int i = 0; i < GameConfig.GridSize + 5 && result != StepResult.Died; i++)
-                result = game.Step();
+            for (int x = game.Snake[0].X + 1; x < GameConfig.GridSize; x++)
+                Assert.Equal(StepResult.Moved, game.Step());
 
-            Assert.Equal(StepResult.Died, result);
+            Assert.Equal(new PixelPoint(25, 12), game.Snake[0]);
+            Assert.Equal(expectedResult, game.Step());
+            Assert.Equal(new PixelPoint(expectedColumn, 12), game.Snake[0]);
         }
 
-        [Fact]
-        public void Step_WrapsAround_OnEasy_WithoutDying()
+        [Theory]
+        [InlineData(Difficulty.Easy, 130, 80)]
+        [InlineData(Difficulty.Normal, 95, 55)]
+        [InlineData(Difficulty.Hard, 80, 45)]
+        public void Reset_AppliesSelectedStepIntervals(Difficulty difficulty, int startMs, int minimumMs)
         {
-            var game = NewGame(Difficulty.Easy);
-            game.PlaceFood(new PixelPoint(0, 0), FoodType.Normal); // wiersz 0; wąż jedzie w wierszu 12
+            var game = NewGame();
+            game.Reset(DifficultySettings.For(difficulty));
 
-            for (int i = 0; i < GameConfig.GridSize + 5; i++)
-                Assert.NotEqual(StepResult.Died, game.Step());
-
-            Assert.InRange(game.Snake[0].X, 0, GameConfig.GridSize - 1);
+            Assert.Equal(startMs, game.Settings.StartIntervalMs);
+            Assert.Equal(minimumMs, game.Settings.MinIntervalMs);
         }
 
         [Fact]
