@@ -8,6 +8,25 @@ ostatniego wolnego pola.
 
 ![Rozgrywka uruchomiona na Linuksie](docs/screenshots/gameplay.png)
 
+## Pobierz i zagraj
+
+Gotowe paczki są w [Releases](https://github.com/Pawel123j/SNAKE/releases).
+Nie wymagają instalacji .NET.
+
+- **Linux x64** (sprawdzone na czystym Ubuntu 24.04 z X11):
+  `unzip snake-linux-x64.zip && ./linux-x64/Snake`
+- **Windows x64**: rozpakuj `snake-win-x64.zip` i uruchom `win-x64\Snake.exe`
+  (paczka budowana w CI; uruchomienie na Windowsie nie było jeszcze
+  sprawdzane ręcznie).
+
+Sumy SHA-256 są w `SHA256SUMS.txt`, a pochodzenie paczki potwierdza
+`gh attestation verify snake-linux-x64.zip --repo Pawel123j/SNAKE`.
+
+Wydanie powstaje z tagu: `git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1`.
+Tag z myślnikiem daje wydanie testowe (prerelease). Przed publikacją workflow
+uruchamia paczkę Linux w czystym kontenerze bez .NET
+(`scripts/clean_linux_package_test.sh`).
+
 ## Uruchomienie i sprawdzanie
 
 Wymagany jest .NET 10 SDK (LTS).
