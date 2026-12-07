@@ -1,9 +1,15 @@
 name: Release
 
 # Uruchamiane tagiem: git tag v1.0.0 && git push origin v1.0.0
+# Tag z myślnikiem (np. v0.1.0-beta.1) tworzy wydanie testowe (prerelease).
+# Na PR-ach zmieniających wydanie buduje paczki i testuje je bez publikacji.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/**"
   workflow_dispatch:
 
 # REL-01: token domyślnie tylko do odczytu; zapis wyłącznie w jobie publish.
@@ -64,6 +70,7 @@ jobs:
 
       - name: Atestacja pochodzenia (Sigstore)
         # Weryfikacja: gh attestation verify snake-<rid>.zip --repo <owner>/SNAKE
+        if: github.event_name != 'pull_request'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: snake-${{ matrix.rid }}.zip
@@ -74,8 +81,34 @@ jobs:
           path: snake-${{ matrix.rid }}.zip
           if-no-files-found: error
 
-  publish:
+  linux-package-test:
+    # Paczka gracza ma działać na czystym Ubuntu bez zainstalowanego .NET.
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snake-linux-x64
+
+      - name: Uruchomienie paczki w czystym kontenerze Ubuntu 24.04
+        run: scripts/clean_linux_package_test.sh snake-linux-x64.zip clean-linux-test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: clean-linux-test
+          path: |
+            clean-linux-test/*.png
+            clean-linux-test/result.json
+            clean-linux-test/app.log
+
+  publish:
+    needs: [build, linux-package-test]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: startsWith(github.ref, 'refs/tags/v')
@@ -104,8 +137,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "Snake ${GITHUB_REF_NAME}" \
-            --generate-notes \
-            artifacts/*
+          prerelease=()
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then prerelease=(--prerelease); fi
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            # Wydanie założone wcześniej ręcznie: podmień tylko paczki.
+            gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber artifacts/*
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Snake ${GITHUB_REF_NAME}" \
+              --generate-notes \
+              "${prerelease[@]}" \
+              artifacts/*
+          fi

@@ -52,7 +52,7 @@ def has_pause_title(frame):
     return sum(min(pixel) > 200 for pixel in title.get_flattened_data()) > 100
 
 
-def run_smoke(output):
+def run_smoke(output, app=None):
     repo = Path(__file__).resolve().parents[1]
     output.mkdir(parents=True, exist_ok=True)
     env = os.environ | {"XDG_CONFIG_HOME": str(output / "config"), "XDG_CACHE_HOME": str(output / "cache")}
@@ -67,8 +67,9 @@ def run_smoke(output):
     keys = []
     screenshots = []
     with (output / "app.log").open("w") as log:
-        proc = subprocess.Popen(["dotnet", str(repo / "bin/Release/net10.0/Snake.dll")],
-                                cwd=repo, env=env, stdout=log, stderr=subprocess.STDOUT)
+        # --app tests a published player package instead of the dotnet build.
+        command = [str(app)] if app else ["dotnet", str(repo / "bin/Release/net10.0/Snake.dll")]
+        proc = subprocess.Popen(command, cwd=app.parent if app else repo, env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 12
             while not (window := find_window()):
@@ -170,4 +171,6 @@ def run_smoke(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    run_smoke(parser.parse_args().output.resolve())
+    parser.add_argument("--app", type=Path, help="published Snake executable to test")
+    args = parser.parse_args()
+    run_smoke(args.output.resolve(), args.app.resolve() if args.app else None)
