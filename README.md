@@ -100,4 +100,4 @@ przebiegu obejmuje Linuksa.
 - `tests/SnakeGame.Tests/` — testy logiki i regresja pełnej planszy.
 - `scripts/` — testy GUI sterujące uruchomioną aplikacją.
 
-MIT — patrz [LICENSE](LICENSE).
+Wszelkie prawa zastrzeżone. © 2026 Paweł Jankowicz. Bez pisemnej zgody autora nie wolno używać, kopiować, modyfikować ani rozpowszechniać kodu. Szczegóły: [LICENSE](LICENSE).
