@@ -30,6 +30,21 @@ namespace ElegantSnake.Tests
         }
 
         [Fact]
+        public void Load_RejectsOversizedInputWithoutAcceptingPartialScores()
+        {
+            Directory.CreateDirectory(workDir);
+            string path = Path.Combine(workDir, "scores.txt");
+            File.WriteAllText(path, "125\n" + new string(' ', 16 * 1024));
+            var board = NewBoard();
+            board.Load();
+            Assert.Empty(board.Scores);
+
+            File.WriteAllText(path, "125\n40\n");
+            board.Load();
+            Assert.Equal(new[] { 125, 40 }, board.Scores);
+        }
+
+        [Fact]
         public void Best_IsZero_WhenEmpty()
         {
             Assert.Equal(0, NewBoard().Best);
