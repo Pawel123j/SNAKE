@@ -13,6 +13,8 @@ namespace ElegantSnake
     public sealed class Scoreboard
     {
         public const int MaxEntries = 5;
+        // Five integers fit comfortably even with legacy encoding and whitespace.
+        private const int MaxScoreBytes = 16 * 1024;
 
         private static readonly string DefaultDirectoryPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
@@ -55,19 +57,25 @@ namespace ElegantSnake
             scores.Clear();
             try
             {
-                if (File.Exists(filePath))
-                {
-                    foreach (string line in File.ReadAllLines(filePath))
-                        if (int.TryParse(line, out int value) && value > 0)
-                            scores.Add(value);
+                if (!File.Exists(filePath) ||
+                    (File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
+                    return;
 
-                    Normalize();
-                }
+                using var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                // Bound the actual read even if the file grows after opening.
+                var data = new byte[MaxScoreBytes + 1];
+                int length = file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+                if (length > MaxScoreBytes)
+                    return;
+
+                using var reader = new StreamReader(new MemoryStream(data, 0, length));
+                while (reader.ReadLine() is string line)
+                    if (int.TryParse(line, out int value) && value > 0)
+                        scores.Add(value);
+                Normalize();
             }
-            catch
-            {
-                // Brak dostępu do dysku nie powinien psuć gry.
-            }
+            catch (IOException) { scores.Clear(); }
+            catch (UnauthorizedAccessException) { scores.Clear(); }
         }
 
         /// <summary>Dodaje wynik i zapisuje. Zwraca true, jeśli trafił do najlepszej piątki.</summary>
