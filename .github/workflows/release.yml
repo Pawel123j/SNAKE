@@ -2,15 +2,19 @@ name: Release
 
 # Uruchamiane tagiem: git tag v1.0.0 && git push origin v1.0.0
 # Tag z myślnikiem (np. v0.1.0-beta.1) tworzy wydanie testowe (prerelease).
-# Na PR-ach zmieniających wydanie buduje paczki i testuje je bez publikacji.
+# Na każdym PR i pushu na main buduje paczki Windows i Linux, sprawdza ich
+# zawartość i uruchamia je bez publikacji, żeby zepsuta paczka wyszła
+# przed tagiem, a nie po nim.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   pull_request:
-    paths:
-      - ".github/workflows/release.yml"
-      - "scripts/**"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # REL-01: token domyślnie tylko do odczytu; zapis wyłącznie w jobie publish.
 permissions:
@@ -68,9 +72,14 @@ jobs:
             zip -r "../snake-${{ matrix.rid }}.zip" "${{ matrix.rid }}"
           fi
 
+      - name: Zawartość paczki
+        # Dokładnie jedna samodzielna binarka (+ opcjonalny .pdb) właściwej
+        # architektury; luźne DLL-e oznaczałyby zepsuty single-file publish.
+        run: python scripts/check_package.py snake-${{ matrix.rid }}.zip ${{ matrix.rid }} --json package-${{ matrix.rid }}.json
+
       - name: Atestacja pochodzenia (Sigstore)
         # Weryfikacja: gh attestation verify snake-<rid>.zip --repo <owner>/SNAKE
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: snake-${{ matrix.rid }}.zip
@@ -79,6 +88,12 @@ jobs:
         with:
           name: snake-${{ matrix.rid }}
           path: snake-${{ matrix.rid }}.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.rid }}
+          path: package-${{ matrix.rid }}.json
           if-no-files-found: error
 
   linux-package-test:
@@ -107,8 +122,49 @@ jobs:
             clean-linux-test/result.json
             clean-linux-test/app.log
 
+  windows-package-test:
+    # Paczka gracza ma się uruchomić na pulpicie Windows bez zainstalowanego
+    # .NET i reagować na klawiaturę. Wydanie nie powstanie, jeśli to nie przejdzie.
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snake-win-x64
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Rozdzielczość ekranu
+        # Domyślny ekran runnera bywa niższy niż okno gry (738 px + ramka).
+        # Test i tak skaluje okno, ale w pełnym rozmiarze zrzuty są czytelniejsze.
+        continue-on-error: true
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: Uruchomienie paczki Windows (okno, klawiatura, pauza, restart, zamknięcie)
+        shell: pwsh
+        run: |
+          python -m pip install "Pillow>=12.1"
+          python scripts/windows_package_smoke.py snake-win-x64.zip --output windows-package-test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-package-test
+          path: |
+            windows-package-test/*.png
+            windows-package-test/result.json
+            windows-package-test/app.log
+
   publish:
-    needs: [build, linux-package-test]
+    needs: [build, linux-package-test, windows-package-test]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: startsWith(github.ref, 'refs/tags/v')
@@ -121,6 +177,8 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          # Tylko paczki gracza; zrzuty i logi testów nie trafiają do wydania.
+          pattern: snake-*
           path: artifacts
           merge-multiple: true
 
@@ -128,8 +186,13 @@ jobs:
         run: |
           cd artifacts
           ls -la
-          sha256sum *.zip > SHA256SUMS.txt
+          sha256sum snake-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          # Obie platformy muszą być w wydaniu i w sumach kontrolnych.
+          test "$(wc -l < SHA256SUMS.txt)" -eq 2
+          grep -q ' snake-win-x64.zip$' SHA256SUMS.txt
+          grep -q ' snake-linux-x64.zip$' SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
 
       - name: Opublikuj wydanie
         # `gh` jest preinstalowane na runnerach — o jedną zewnętrzną akcję,
