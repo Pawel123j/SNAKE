@@ -15,6 +15,7 @@ import ctypes
 from ctypes import wintypes
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -285,7 +286,7 @@ def run(zip_path, output):
 
     result = {
         "package": manifest,
-        "windows": sys.getwindowsversion()._asdict() if hasattr(sys, "getwindowsversion") else None,
+        "windows": platform.platform(),
         "screen": list(screen_size()),
         "client_size": list(client),
         "input_method": method,
