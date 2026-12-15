@@ -15,17 +15,51 @@ Nie wymagają instalacji .NET.
 
 - **Linux x64** (sprawdzone na czystym Ubuntu 24.04 z X11):
   `unzip snake-linux-x64.zip && ./linux-x64/Snake`
-- **Windows x64**: rozpakuj `snake-win-x64.zip` i uruchom `win-x64\Snake.exe`
-  (paczka budowana w CI; uruchomienie na Windowsie nie było jeszcze
-  sprawdzane ręcznie).
+- **Windows x64** (sprawdzane automatycznie w CI na runnerze GitHub
+  `windows-latest`, Windows Server 2025): rozpakuj `snake-win-x64.zip`
+  i uruchom `win-x64\Snake.exe`. Gra nie była uruchamiana ręcznie na
+  fizycznym komputerze z Windows.
 
-Sumy SHA-256 są w `SHA256SUMS.txt`, a pochodzenie paczki potwierdza
-`gh attestation verify snake-linux-x64.zip --repo Pawel123j/SNAKE`.
+Każda paczka zawiera jeden plik wykonywalny (`Snake.exe` albo `Snake`)
+i opcjonalnie `Snake.pdb` z symbolami do diagnostyki. Gra zapisuje wyniki
+w katalogu danych użytkownika (`%APPDATA%\ElegantSnake` na Windows), więc
+rozpakowany folder można przenieść lub usunąć bez utraty rekordów.
+
+Sumy SHA-256 są w `SHA256SUMS.txt`. Sprawdzenie po pobraniu:
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing          # Linux
+```
+
+```powershell
+Get-FileHash snake-win-x64.zip -Algorithm SHA256       # Windows; porównaj z SHA256SUMS.txt
+```
+
+Pochodzenie paczki potwierdza
+`gh attestation verify snake-win-x64.zip --repo Pawel123j/SNAKE`
+(analogicznie dla `snake-linux-x64.zip`).
+
+### Jak powstaje wydanie
+
+Workflow [Release](.github/workflows/release.yml) na każdym PR i pushu na
+`main` buduje obie paczki (self-contained, single-file), sprawdza ich
+zawartość i uruchamia je:
+
+- `scripts/check_package.py` — paczka zawiera dokładnie samodzielną binarkę
+  właściwej architektury (PE x64 z GUI / ELF x86-64 z bitem wykonywania)
+  i ewentualnie `Snake.pdb`, bez luźnych bibliotek;
+- `scripts/clean_linux_package_test.sh` — paczka Linux w czystym kontenerze
+  Ubuntu 24.04 bez .NET, test GUI w Xvfb;
+- `scripts/windows_package_smoke.py` — paczka Windows na pulpicie runnera
+  z ukrytym .NET: okno, siatka i HUD, wybór poziomu klawiaturą, start,
+  ruch węża, pauza (plansza stoi), wznowienie, restart i zamknięcie okna
+  z kodem 0. Zrzuty, `app.log` i `result.json` są artefaktem
+  `windows-package-test`.
 
 Wydanie powstaje z tagu: `git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1`.
-Tag z myślnikiem daje wydanie testowe (prerelease). Przed publikacją workflow
-uruchamia paczkę Linux w czystym kontenerze bez .NET
-(`scripts/clean_linux_package_test.sh`).
+Tag z myślnikiem daje wydanie testowe (prerelease). Publikacja rusza tylko
+wtedy, gdy przeszły testy obu paczek. Do wydania trafiają wyłącznie
+`snake-win-x64.zip`, `snake-linux-x64.zip` i `SHA256SUMS.txt` z sumami obu.
 
 ## Uruchomienie i sprawdzanie
 
@@ -89,8 +123,11 @@ xvfb-run -a python scripts/scored_gui.py --output "$demo_dir/scored"
 Na Linuksie z SDK .NET 10.0.404 przeszły 44 testy xUnit oraz oba scenariusze
 GUI w X11/Xvfb. W niezależnych rundach gra zapisała i ponownie wyświetliła
 wyniki 5, 10 i 30 punktów. Rundy ukończono bez urządzenia audio.
-Odtwarzanie dźwięku jest zaimplementowane tylko dla Windows. Zakres tego
-przebiegu obejmuje Linuksa.
+Odtwarzanie dźwięku jest zaimplementowane tylko dla Windows.
+
+Paczka Windows przechodzi w CI test uruchomienia opisany wyżej. Nie obejmuje
+on dźwięku, zapisu tabeli wyników ani ekranu końca gry; te elementy
+sprawdza na razie tylko przebieg linuksowy.
 
 ## Struktura
 
@@ -98,6 +135,6 @@ przebiegu obejmuje Linuksa.
 - `GameControl.cs` / `GameRenderer.cs` — wejście, przebieg gry i rysowanie.
 - `Scoreboard.cs` — odczyt i atomowy zapis wyników.
 - `tests/SnakeGame.Tests/` — testy logiki i regresja pełnej planszy.
-- `scripts/` — testy GUI sterujące uruchomioną aplikacją.
+- `scripts/` — testy GUI sterujące uruchomioną aplikacją i testy paczek gracza.
 
 Wszelkie prawa zastrzeżone. © 2026 Paweł Jankowicz. Bez pisemnej zgody autora nie wolno używać, kopiować, modyfikować ani rozpowszechniać kodu. Szczegóły: [LICENSE](LICENSE).
