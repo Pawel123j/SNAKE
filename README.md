@@ -1,5 +1,7 @@
 # Elegant Snake
 
+**Polski** · [English](README.en.md)
+
 [![CI](https://github.com/Pawel123j/SNAKE/actions/workflows/ci.yml/badge.svg)](https://github.com/Pawel123j/SNAKE/actions/workflows/ci.yml)
 
 Klasyczny Snake w C# i Avalonia. Gra ma planszę 26×26, trzy poziomy trudności,
